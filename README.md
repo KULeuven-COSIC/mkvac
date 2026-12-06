@@ -6,16 +6,43 @@ code, not production-ready cryptographic software.
 
 ## Table of contents
 
+- [Quick benchmark reproduction](#quick-benchmark-reproduction)
 - [Paper-to-artifact mapping](#paper-to-artifact-mapping)
 - [Requirements and dependencies](#requirements-and-dependencies)
-- [Build and test](#build-and-test)
+- [Optional developer validation](#optional-developer-validation)
 - [Library usage example](#library-usage-example)
-- [Reproduce the paper benchmarks](#reproduce-the-paper-benchmarks)
+- [Benchmark details and configuration](#benchmark-details-and-configuration)
   - [Benchmark options](#benchmark-options)
 - [Interpreting output](#interpreting-output)
 - [Repository organization](#repository-organization)
 - [AI usage disclosure](#ai-usage-disclosure)
 - [License and team](#license-and-team)
+
+## Quick benchmark reproduction
+
+With [rustup](https://rustup.rs/) installed, clone the artifact and run the two
+scripts:
+
+```shell
+git clone https://github.com/KULeuven-COSIC/mkvac.git
+cd mkvac
+./scripts/reproduce-figure-13.sh
+./scripts/reproduce-figure-18.sh
+```
+
+No separate build, test, or formatting command is required: each script invokes
+`cargo run --release` and builds the benchmark automatically. The full runs use
+200 rounds and may take several minutes. For a quick one-round smoke test, run:
+
+```shell
+BENCH_ROUNDS=1 ./scripts/reproduce-figure-13.sh
+BENCH_ROUNDS=1 ./scripts/reproduce-figure-18.sh
+```
+
+Compare the generated tables with
+[`expected-results/figure-13.md`](expected-results/figure-13.md) and
+[`expected-results/figure-18.md`](expected-results/figure-18.md). Timing
+differences are expected across hardware; the serialized sizes should match.
 
 ## Paper-to-artifact mapping
 
@@ -53,21 +80,24 @@ Consequently, transitive dependency resolution may change over time; the pinned
 toolchain and manifest constraints represent the tested setup. No special
 hardware or external datasets are required.
 
-## Build and test
+## Optional developer validation
 
-From a fresh clone:
+These checks are useful when modifying the implementation, but they are not
+required to reproduce the benchmark tables:
 
 ```shell
-git clone https://github.com/KULeuven-COSIC/mkvac.git
-cd mkvac
 cargo build --release
 cargo test --release
+```
+
+Maintainers can check Rust source formatting separately with:
+
+```shell
 cargo fmt --all -- --check
 ```
 
-Each command should exit successfully. Compiler warnings may be emitted. If a
-minimal rustup installation lacks the formatter, first run
-`rustup component add rustfmt --toolchain 1.89.0`.
+Each command should exit successfully. Compiler warnings may be emitted. The
+formatting check requires the `rustfmt` component.
 
 ## Library usage example
 
@@ -187,7 +217,7 @@ The example uses a deterministic RNG seed only to make the demonstration
 repeatable. Applications must use a cryptographically secure source of fresh
 randomness.
 
-## Reproduce the paper benchmarks
+## Benchmark details and configuration
 
 > [!IMPORTANT]
 > The paper's measurements were collected on a MacBook Pro with an Apple M4
@@ -203,21 +233,6 @@ randomness.
 > available parallelism, thread scheduling, and `RAYON_NUM_THREADS` can
 > therefore materially affect the measured times without affecting correctness
 > or serialized sizes.
-
-For a quick smoke run (one round per attribute count):
-
-```shell
-BENCH_ROUNDS=1 ./scripts/reproduce-figure-13.sh
-BENCH_ROUNDS=1 ./scripts/reproduce-figure-18.sh
-```
-
-For the full experiments, run the scripts without overrides; each defaults to
-200 rounds:
-
-```shell
-./scripts/reproduce-figure-13.sh
-./scripts/reproduce-figure-18.sh
-```
 
 The scripts print Markdown-compatible output. To retain it:
 
