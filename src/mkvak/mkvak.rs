@@ -34,6 +34,8 @@ pub struct PublicParams {
 pub enum AkvacError {
     #[error("length mismatch: expected {expected}, got {got}")]
     LengthMismatch { expected: usize, got: usize },
+    #[error("{point} must not be the identity point")]
+    IdentityPoint { point: &'static str },
     #[error("saga error: {0}")]
     SAGA(#[from] SAGAError),
 }
@@ -574,6 +576,10 @@ pub fn receive_cred_2(
     bar_Z0: &Point,
     C_attr: &Point,
 ) -> Result<Credential, AkvacError> {
+    if blind.bar_U.is_zero() {
+        return Err(AkvacError::IdentityPoint { point: "bar_U" });
+    }
+
     if !nizk_verify_issue(
         pp,
         &ipk.E,
@@ -757,6 +763,10 @@ pub fn verify_cred_show(
     pres: &Presentation,
     pres_ctx: &[u8],
 ) -> bool {
+    if pres.tilde_U.is_zero() {
+        return false;
+    }
+
     if !nizk_verify_show(
         pp,
         vpk,
@@ -797,9 +807,11 @@ pub fn verify_cred_show(
 mod akvac_tests {
     use crate::mkvak::mkvak::{
         akvac_setup, issue_cred_fiatshamir, issuer_keygen, receive_cred_1_fiat_shamir,
-        receive_cred_2, show_cred, verifier_keygen, verify_cred_show, AkvacError,
+        receive_cred_2, show_cred, verifier_keygen, verify_cred_show, AkvacError, BlindCred,
+        Presentation,
     };
-    use crate::saga::bbs_saga::Scalar;
+    use crate::mkvak::nizks::{nizk_prove_issue, nizk_prove_show};
+    use crate::saga::bbs_saga::{smul, Point, Scalar};
     use ark_ff::Zero;
     use ark_std::rand::{rngs::StdRng, SeedableRng};
     use ark_std::UniformRand;
@@ -1084,6 +1096,105 @@ mod akvac_tests {
 
         // Verify
         assert!(verify_cred_show(&pp, &vsk, &vpk, &pres, pres_ctx));
+        Ok(())
+    }
+
+    #[test]
+    fn receive_cred_2_rejects_identity_bar_u() -> anyhow::Result<()> {
+        let mut rng = StdRng::seed_from_u64(101);
+        let n = 2;
+        let pp = akvac_setup(&mut rng, n);
+        let (isk, ipk) = issuer_keygen(&mut rng, &pp);
+        let (_vsk, vpk) = verifier_keygen(&mut rng, &pp, &isk, &ipk)?;
+        let attrs = rand_attrs(&mut rng, n);
+        let (state, cred_req) = receive_cred_1_fiat_shamir(&mut rng, &pp, &ipk, &vpk, &attrs)?;
+
+        let zero_scalar = Scalar::zero();
+        let zero_point = Point::zero();
+        let blind = BlindCred {
+            bar_U: zero_point,
+            bar_V: zero_point,
+            nizk: nizk_prove_issue(
+                &mut rng,
+                &pp,
+                &ipk.E,
+                &zero_point,
+                &zero_point,
+                &cred_req.bar_X0,
+                &cred_req.bar_Z0,
+                &cred_req.C_attr,
+                &isk.e,
+                &zero_scalar,
+            ),
+        };
+
+        let err = receive_cred_2(
+            &pp,
+            &ipk,
+            &state,
+            &blind,
+            &cred_req.bar_X0,
+            &cred_req.bar_Z0,
+            &cred_req.C_attr,
+        )
+        .unwrap_err();
+
+        assert!(matches!(err, AkvacError::IdentityPoint { point: "bar_U" }));
+        Ok(())
+    }
+
+    #[test]
+    fn verify_cred_show_rejects_identity_tilde_u() -> anyhow::Result<()> {
+        let mut rng = StdRng::seed_from_u64(202);
+        let n = 2;
+        let pp = akvac_setup(&mut rng, n);
+        let (isk, ipk) = issuer_keygen(&mut rng, &pp);
+        let (vsk, vpk) = verifier_keygen(&mut rng, &pp, &isk, &ipk)?;
+
+        let tilde_U = Point::zero();
+        let tilde_gamma = Scalar::rand(&mut rng);
+        let attrs = rand_attrs(&mut rng, n);
+        let gamma_js = rand_attrs(&mut rng, n);
+
+        let Z = vpk
+            .X_1_to_n
+            .iter()
+            .zip(gamma_js.iter())
+            .map(|(X_j, gamma_j)| smul(X_j, gamma_j))
+            .fold(Point::zero(), |sum, term| sum + term)
+            - smul(&pp.H, &tilde_gamma);
+        let C_j_vec: Vec<Point> = gamma_js
+            .iter()
+            .map(|gamma_j| smul(&pp.G, gamma_j))
+            .collect();
+        let keyed_sum = C_j_vec
+            .iter()
+            .zip(vsk.x_0_to_x_n.iter().skip(1))
+            .map(|(C_j, x_j)| smul(C_j, x_j))
+            .fold(Point::zero(), |sum, term| sum + term);
+        let C_v = keyed_sum - Z;
+        let pres_ctx = b"identity-point-test";
+        let nizk = nizk_prove_show(
+            &mut rng,
+            &pp,
+            &vpk,
+            &tilde_U,
+            &Z,
+            &C_j_vec,
+            &tilde_gamma,
+            &attrs,
+            &gamma_js,
+            pres_ctx,
+        );
+        let presentation = Presentation {
+            tilde_U,
+            Z,
+            C_v,
+            C_j_vec,
+            nizk,
+        };
+
+        assert!(!verify_cred_show(&pp, &vsk, &vpk, &presentation, pres_ctx,));
         Ok(())
     }
 }
