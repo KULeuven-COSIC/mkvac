@@ -91,9 +91,40 @@ fn ser_len_scalar_vec(vs: &[Scalar]) -> usize {
 fn kib(bytes: usize) -> f64 {
     (bytes as f64) / 1024.0
 }
-#[inline]
-fn fmt_kib(bytes: usize) -> String {
-    format!("{:.1} KiB", kib(bytes))
+
+const PAPER_TABLE_HEADER: &str = "| n | Obt1 [ms] | Iss [ms] | Obt2 [ms] | creq [KiB] | bcred [KiB] | cred [KiB] | Present [ms] | VfPres [ms] | pres [KiB] |";
+const PAPER_TABLE_DIVIDER: &str =
+    "|---:|----------:|---------:|----------:|-----------:|------------:|-----------:|-------------:|-------------:|-----------:|";
+
+fn format_paper_table_row(
+    n: usize,
+    obt1: (f64, f64),
+    iss: (f64, f64),
+    obt2: (f64, f64),
+    creq_bytes: usize,
+    bcred_bytes: usize,
+    cred_bytes: usize,
+    present: (f64, f64),
+    verify: (f64, f64),
+    pres_bytes: usize,
+) -> String {
+    format!(
+        "| {n} | {:.2} ± {:.2} | {:.2} ± {:.2} | {:.2} ± {:.2} | {:.1} | {:.1} | {:.1} | {:.2} ± {:.2} | {:.2} ± {:.2} | {:.1} |",
+        obt1.0,
+        obt1.1,
+        iss.0,
+        iss.1,
+        obt2.0,
+        obt2.1,
+        kib(creq_bytes),
+        kib(bcred_bytes),
+        kib(cred_bytes),
+        present.0,
+        present.1,
+        verify.0,
+        verify.1,
+        kib(pres_bytes),
+    )
 }
 
 // Sizes of artifacts you’ll likely report in a table:
@@ -367,9 +398,9 @@ fn bench_for_n_fiat_shamir(n: usize, rounds: usize, seed: u64) -> anyhow::Result
     }
 
     // Compute stats
-    let (setup_mean, setup_std) = mean_std_ms(&t_setup);
-    let (ikg_mean, ikg_std) = mean_std_ms(&t_issuerkg);
-    let (vkg_mean, vkg_std) = mean_std_ms(&t_verifierkg);
+    let (_setup_mean, _setup_std) = mean_std_ms(&t_setup);
+    let (_ikg_mean, _ikg_std) = mean_std_ms(&t_issuerkg);
+    let (_vkg_mean, _vkg_std) = mean_std_ms(&t_verifierkg);
     let (r1_mean, r1_std) = mean_std_ms(&t_recv1);
     let (iss_mean, iss_std) = mean_std_ms(&t_issue);
     let (r2_mean, r2_std) = mean_std_ms(&t_recv2);
@@ -377,7 +408,7 @@ fn bench_for_n_fiat_shamir(n: usize, rounds: usize, seed: u64) -> anyhow::Result
     let (ver_mean, ver_std) = mean_std_ms(&t_verify);
 
     let r = rounds as f64;
-    let avg_tau = (bytes_tau as f64 / r).round() as usize;
+    let _avg_tau = (bytes_tau as f64 / r).round() as usize;
     // Option A (if you still have both counters):
     //     let avg_credreq = (((bytes_present_tuple + bytes_req) as f64) / r).round() as usize;
     // Option B (if you switched to a single counter bytes_credreq):
@@ -386,23 +417,20 @@ fn bench_for_n_fiat_shamir(n: usize, rounds: usize, seed: u64) -> anyhow::Result
     let avg_cred = (bytes_cred as f64 / r).round() as usize;
     let avg_pres = (bytes_pres as f64 / r).round() as usize;
 
-    // Print a compact Markdown row (with 'credreq' instead of presTuple/req)
     println!(
-        "|   {:>3}    |   {:>7.2} ± {:>5.2} | {:>7.2} ± {:>5.2}   |   {:>7.2} ± {:>5.2}   |  {:>8.2} ± {:>5.2}   |  {:>7.2} ± {:>5.2}  |  {:>8.2} ± {:>5.2} |  {:>7.2} ± {:>5.2}  |  {:>7.2} ± {:>5.2}   |  {:>9}  |  {:>11}  |  {:>9}   |  {:>8}    | {:>8} |",
-        n,
-        setup_mean, setup_std,
-        ikg_mean, ikg_std,
-        vkg_mean, vkg_std,
-        r1_mean, r1_std,
-        iss_mean, iss_std,
-        r2_mean, r2_std,
-        show_mean, show_std,
-        ver_mean, ver_std,
-        fmt_kib(avg_tau),
-        fmt_kib(avg_credreq),
-        fmt_kib(avg_blind),
-        fmt_kib(avg_cred),
-        fmt_kib(avg_pres),
+        "{}",
+        format_paper_table_row(
+            n,
+            (r1_mean, r1_std),
+            (iss_mean, iss_std),
+            (r2_mean, r2_std),
+            avg_credreq,
+            avg_blind,
+            avg_cred,
+            (show_mean, show_std),
+            (ver_mean, ver_std),
+            avg_pres,
+        )
     );
 
     Ok(())
@@ -526,9 +554,9 @@ fn bench_for_n_fischlin(
     }
 
     // Compute stats
-    let (setup_mean, setup_std) = mean_std_ms(&t_setup);
-    let (ikg_mean, ikg_std) = mean_std_ms(&t_issuerkg);
-    let (vkg_mean, vkg_std) = mean_std_ms(&t_verifierkg);
+    let (_setup_mean, _setup_std) = mean_std_ms(&t_setup);
+    let (_ikg_mean, _ikg_std) = mean_std_ms(&t_issuerkg);
+    let (_vkg_mean, _vkg_std) = mean_std_ms(&t_verifierkg);
     let (r1_mean, r1_std) = mean_std_ms(&t_recv1);
     let (iss_mean, iss_std) = mean_std_ms(&t_issue);
     let (r2_mean, r2_std) = mean_std_ms(&t_recv2);
@@ -536,7 +564,7 @@ fn bench_for_n_fischlin(
     let (ver_mean, ver_std) = mean_std_ms(&t_verify);
 
     let r = rounds as f64;
-    let avg_tau = (bytes_tau as f64 / r).round() as usize;
+    let _avg_tau = (bytes_tau as f64 / r).round() as usize;
     // Option A (if you still have both counters):
     //     let avg_credreq = (((bytes_present_tuple + bytes_req) as f64) / r).round() as usize;
     // Option B (if you switched to a single counter bytes_credreq):
@@ -545,23 +573,20 @@ fn bench_for_n_fischlin(
     let avg_cred = (bytes_cred as f64 / r).round() as usize;
     let avg_pres = (bytes_pres as f64 / r).round() as usize;
 
-    // Print a compact Markdown row (with 'credreq' instead of presTuple/req)
     println!(
-        "|   {:>3}    |   {:>7.2} ± {:>5.2} | {:>7.2} ± {:>5.2}   |   {:>7.2} ± {:>5.2}   |  {:>8.2} ± {:>5.2}   |  {:>7.2} ± {:>5.2}  |  {:>8.2} ± {:>5.2} |  {:>7.2} ± {:>5.2}  |  {:>7.2} ± {:>5.2}   |  {:>9}  |  {:>11}  |  {:>9}   |  {:>8}    | {:>8} |",
-        n,
-        setup_mean, setup_std,
-        ikg_mean, ikg_std,
-        vkg_mean, vkg_std,
-        r1_mean, r1_std,
-        iss_mean, iss_std,
-        r2_mean, r2_std,
-        show_mean, show_std,
-        ver_mean, ver_std,
-        fmt_kib(avg_tau),
-        fmt_kib(avg_credreq),
-        fmt_kib(avg_blind),
-        fmt_kib(avg_cred),
-        fmt_kib(avg_pres),
+        "{}",
+        format_paper_table_row(
+            n,
+            (r1_mean, r1_std),
+            (iss_mean, iss_std),
+            (r2_mean, r2_std),
+            avg_credreq,
+            avg_blind,
+            avg_cred,
+            (show_mean, show_std),
+            (ver_mean, ver_std),
+            avg_pres,
+        )
     );
 
     Ok(())
@@ -581,10 +606,10 @@ fn main() -> anyhow::Result<()> {
         let W_work = env_or_default_fischlin_W();
         let R_par = fischlin_r_par_from_w(W_work); // here: calculate R_par, so that R_par = 128 / log2(W_work)
 
-        println!("| **FISCHLIN** (W_work={}, R_par={})", W_work, R_par);
+        println!("Mode: **FISCHLIN** (`W_work = {W_work}`, `R_par = {R_par}`)");
         println!();
-        println!("|   n      | setup [ms]        | issuerkg          |   verifierkg        |          obt_1      |     issue_cred    |          obt_2    |  present (ms)     | verify_show        | tau KiB.    | credreq KiB   | blind KiB    | cred KiB.    | pres KiB |");
-        println!("|----------|-------------------|-------------------|---------------------|---------------------|-------------------|-------------------|-------------------|--------------------|-------------|---------------|--------------|--------------|----------|");
+        println!("{PAPER_TABLE_HEADER}");
+        println!("{PAPER_TABLE_DIVIDER}");
 
         let nizkctx: &[u8] = b"AKVAC-REQ";
 
@@ -592,10 +617,10 @@ fn main() -> anyhow::Result<()> {
             bench_for_n_fischlin(n, rounds, seed, &nizkctx, R_par, W_work)?;
         }
     } else {
-        println!("| **FIAT-SHAMIR**|\n");
+        println!("Mode: **FIAT-SHAMIR**");
         println!();
-        println!("|   n      | setup [ms]        | issuerkg          |   verifierkg        |          obt_1      |     issue_cred    |          obt_2    |  present (ms)     | verify_show        | tau KiB.    | credreq KiB   | blind KiB    | cred KiB.    | pres KiB |");
-        println!("|----------|-------------------|-------------------|---------------------|---------------------|-------------------|-------------------|-------------------|--------------------|-------------|---------------|--------------|--------------|----------|");
+        println!("{PAPER_TABLE_HEADER}");
+        println!("{PAPER_TABLE_DIVIDER}");
 
         for &n in &ns {
             bench_for_n_fiat_shamir(n, rounds, seed)?;
@@ -626,6 +651,33 @@ fn fischlin_r_par_from_w(W_work: u64) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paper_table_header_matches_expected_results() {
+        assert_eq!(
+            PAPER_TABLE_HEADER,
+            "| n | Obt1 [ms] | Iss [ms] | Obt2 [ms] | creq [KiB] | bcred [KiB] | cred [KiB] | Present [ms] | VfPres [ms] | pres [KiB] |"
+        );
+    }
+
+    #[test]
+    fn paper_table_row_uses_expected_column_order() {
+        assert_eq!(
+            format_paper_table_row(
+                4,
+                (1.0, 0.1),
+                (2.0, 0.2),
+                (3.0, 0.3),
+                1024,
+                2048,
+                3072,
+                (4.0, 0.4),
+                (5.0, 0.5),
+                4096,
+            ),
+            "| 4 | 1.00 ± 0.10 | 2.00 ± 0.20 | 3.00 ± 0.30 | 1.0 | 2.0 | 3.0 | 4.00 ± 0.40 | 5.00 ± 0.50 | 4.0 |"
+        );
+    }
 
     #[test]
     fn parses_direct_attribute_counts() {
