@@ -20,7 +20,10 @@ code, not production-ready cryptographic software.
 ## Paper-to-artifact mapping
 
 - **Section 6 / Figure 13:** end-to-end mKVAC benchmark whose request NIZK uses
-  the Fischlin transform with work factor 32. Run
+  the Fischlin transform with work factor `W_work = 32` and
+  `R_par = ceil(128 / log2(W_work)) = 26` parallel rounds. The prover and
+  verifier execute these rounds in parallel with Rayon, so the reported
+  timings are multithreaded wall-clock times. Run
   [`scripts/reproduce-figure-13.sh`](scripts/reproduce-figure-13.sh) and compare
   with [`expected-results/figure-13.md`](expected-results/figure-13.md).
 - **Figure 18 / Appendix D:** heuristic Fiat-Shamir request-proof benchmark.
@@ -194,6 +197,13 @@ randomness.
 > failure. Use the tested attribute dimensions and serialized payload sizes as
 > the stable comparison points.
 
+> [!NOTE]
+> Figure 13 reports multithreaded wall-clock performance. Its Fischlin prover
+> and verifier process 26 rounds in parallel using Rayon. CPU core count,
+> available parallelism, thread scheduling, and `RAYON_NUM_THREADS` can
+> therefore materially affect the measured times without affecting correctness
+> or serialized sizes.
+
 For a quick smoke run (one round per attribute count):
 
 ```shell
@@ -216,10 +226,10 @@ The scripts print Markdown-compatible output. To retain it:
 ./scripts/reproduce-figure-18.sh | tee figure-18-results.md
 ```
 
-Figure 13 uses Fischlin with work factor 32; Figure 18 uses heuristic
-Fiat-Shamir. Timings are hardware-dependent, while tested dimensions and
-serialized sizes should agree with the expected-result files. The paper
-measurements used the hardware identified in the callout above.
+Figure 13 uses Fischlin with work factor 32 and 26 parallel rounds; Figure 18
+uses heuristic Fiat-Shamir. Timings are hardware-dependent, while tested
+dimensions and serialized sizes should agree with the expected-result files.
+The paper measurements used the hardware identified in the callout above.
 
 ### Benchmark options
 
@@ -231,7 +241,12 @@ The benchmark executable accepts these environment variables:
   exponents (default: `4,8,32,64`).
 - `BENCH_SEED`: deterministic unsigned integer RNG seed (default: `42`).
 - `IS_FISCHLIN`: `1` selects Fischlin; `0` selects Fiat-Shamir.
-- `FISCHLIN_WORK_W`: Fischlin work factor (a power of two of at least 2).
+- `FISCHLIN_WORK_W`: Fischlin work factor (a power of two of at least 2). The
+  implementation derives the number of parallel rounds as
+  `R_par = ceil(128 / log2(W_work))`; the Figure 13 setting `W_work = 32`
+  therefore uses `R_par = 26`.
+- `RAYON_NUM_THREADS`: optional Rayon worker-thread count. If unset, Rayon uses
+  its default thread-pool size based on the available hardware.
 
 Equivalent direct Cargo invocations for the paper parameters are:
 
